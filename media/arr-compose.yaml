@@ -2,9 +2,10 @@
 name: arr
 
 # Radarr busca e importa os filmes; Bazarr baixa e sincroniza as legendas.
-# Os dois enxergam os discos com os mesmos caminhos do servidor, para o Radarr
-# importar do Transmission por hardlink (downloads e biblioteca ficam no mesmo
-# disco, o SSD) e o Bazarr achar os arquivos sem mapeamento de caminhos.
+# Cada app roda com usuário próprio (nenhum é o altair) e o grupo media.
+# O Radarr monta só /DATA/midia em /DATA: downloads e biblioteca do SSD no mesmo
+# ponto de montagem (importação por hardlink) e sem o AppData dos outros apps.
+# Gerado por infra-config/media/reforco-midia.py (20261229).
 services:
   radarr:
     image: lscr.io/linuxserver/radarr:latest
@@ -12,20 +13,24 @@ services:
     restart: unless-stopped
     networks:
       default:
-        ipv4_address: 172.16.10.10 # o ufw e o Transmission só aceitam este IP
+        ipv4_address: 172.16.10.10
       elo-prowlarr-radarr: {}
+      elo-radarr-transmission:
+        ipv4_address: 172.16.15.34 # o Transmission só aceita este IP
     ports:
       - "7878:7878"
     environment:
-      - PUID=1000
-      - PGID=1002 # grupo media
+      - PUID=2002 # midia-radarr
+      - PGID=1002 # media
       - UMASK=002
       - TZ=Europe/Lisbon
     volumes:
       - /DATA/AppData/radarr:/config
-      - /DATA:/DATA # downloads e biblioteca no SSD, no mesmo ponto de montagem
+      - /DATA/midia:/DATA
       - /srv/storage/Media:/srv/storage/Media # acervo antigo no HD
-
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
   bazarr:
     image: lscr.io/linuxserver/bazarr:latest
     container_name: bazarr
@@ -36,17 +41,17 @@ services:
     ports:
       - "6767:6767"
     environment:
-      - PUID=1000
-      - PGID=1002 # grupo media
+      - PUID=2003 # midia-bazarr
+      - PGID=1002 # media
       - UMASK=002
       - TZ=Europe/Lisbon
     volumes:
       - /DATA/AppData/bazarr:/config
-      - /DATA/Media:/DATA/Media
+      - /DATA/midia/Media:/DATA/Media
       - /srv/storage/Media:/srv/storage/Media
-
-# O firewall do servidor (ufw) só deixa as redes Docker 172.16.0.0/12 falarem
-# com o Transmission, que roda na rede do host; o Docker tinha dado 192.168.48.0/20.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
 networks:
   default:
     name: midia-arr
@@ -55,9 +60,10 @@ networks:
     ipam:
       config:
         - subnet: 172.16.10.0/24
-  # Redes internas (sem internet) de duas pontas, criadas fora do compose:
-  # só Prowlarr <-> Radarr e só Bazarr <-> Jellyfin.
+  # Redes internas (sem internet) de duas pontas, criadas fora do compose.
   elo-prowlarr-radarr:
     external: true
   elo-bazarr-jellyfin:
+    external: true
+  elo-radarr-transmission:
     external: true
