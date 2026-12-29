@@ -1,0 +1,17 @@
+# /etc/pf.anchors/gumolab — MacBook Pro M1 (192.168.1.123), 29/12/2026
+# Única porta aberta para a rede: 1234 (LM Studio), e só para o Mini PC.
+
+mini = "{ 192.168.1.89, 192.168.1.210 }"   # gumolab02: cabo e Wi-Fi
+srv  = "{ 192.168.1.102, 192.168.1.10 }"   # gumolab-srv (MacBook Pro 2011): cabo e Wi-Fi
+
+# O Mac abre SSH e painéis no servidor; as respostas voltam pelo estado.
+pass out quick inet to $srv flags any keep state
+# O servidor não abre nada no Mac.
+block in quick inet from $srv
+
+# LM Studio: só o Mini PC.
+pass in quick inet proto tcp from $mini to any port 1234 flags any keep state
+block in quick on ! lo0 proto tcp to any port 1234
+
+# MariaDB e nginx ficam só para o próprio Mac.
+block in quick on ! lo0 proto tcp to any port { 3306, 8080 }

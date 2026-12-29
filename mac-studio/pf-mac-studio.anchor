@@ -1,0 +1,21 @@
+# /etc/pf.anchors/gumolab — Mac Studio (192.168.1.98), 29/12/2026
+# Única porta aberta para a rede: 1234 (LM Studio), e só para o Mini PC.
+# AirPlay (5000/7000) e os serviços da Apple ficam por conta do firewall do macOS.
+
+mini = "{ 192.168.1.89, 192.168.1.210 }"   # gumolab02: cabo e Wi-Fi
+srv  = "{ 192.168.1.102, 192.168.1.10 }"   # gumolab-srv (MacBook Pro 2011): cabo e Wi-Fi
+
+# O Mac Studio pode abrir conexões no servidor; o servidor não abre nada no Mac Studio.
+pass out quick inet to $srv flags any keep state
+block in quick inet from $srv
+
+# LM Studio: só o Mini PC; o próprio Mac continua usando 127.0.0.1.
+pass in quick inet proto tcp from $mini to any port 1234 flags any keep state
+block in quick on ! lo0 proto tcp to any port 1234
+
+# Compartilhamento de arquivos (pasta Public): só o MacBook Pro M1 (.123), para arquivos grandes.
+pass in quick inet proto tcp from 192.168.1.123 to any port 445 flags any keep state
+
+# SSH, compartilhamento de arquivos (demais origens) e MySQL: fechados para a rede.
+# Compartilhamento de Tela (5900) e Kerberos (88, usado na autenticação dele) ficam abertos, menos para o servidor.
+block in quick on ! lo0 proto tcp to any port { 22, 445, 3306 }
