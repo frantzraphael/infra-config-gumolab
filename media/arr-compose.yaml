@@ -1,0 +1,63 @@
+# Cópia de gumolab-srv:~/arr/compose.yaml (29/12/2026). A fonte é a do servidor.
+name: arr
+
+# Radarr busca e importa os filmes; Bazarr baixa e sincroniza as legendas.
+# Os dois enxergam os discos com os mesmos caminhos do servidor, para o Radarr
+# importar do Transmission por hardlink (downloads e biblioteca ficam no mesmo
+# disco, o SSD) e o Bazarr achar os arquivos sem mapeamento de caminhos.
+services:
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    restart: unless-stopped
+    networks:
+      default:
+        ipv4_address: 172.16.10.10 # o ufw e o Transmission só aceitam este IP
+      elo-prowlarr-radarr: {}
+    ports:
+      - "7878:7878"
+    environment:
+      - PUID=1000
+      - PGID=1002 # grupo media
+      - UMASK=002
+      - TZ=Europe/Lisbon
+    volumes:
+      - /DATA/AppData/radarr:/config
+      - /DATA:/DATA # downloads e biblioteca no SSD, no mesmo ponto de montagem
+      - /srv/storage/Media:/srv/storage/Media # acervo antigo no HD
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    restart: unless-stopped
+    networks:
+      default: {}
+      elo-bazarr-jellyfin: {}
+    ports:
+      - "6767:6767"
+    environment:
+      - PUID=1000
+      - PGID=1002 # grupo media
+      - UMASK=002
+      - TZ=Europe/Lisbon
+    volumes:
+      - /DATA/AppData/bazarr:/config
+      - /DATA/Media:/DATA/Media
+      - /srv/storage/Media:/srv/storage/Media
+
+# O firewall do servidor (ufw) só deixa as redes Docker 172.16.0.0/12 falarem
+# com o Transmission, que roda na rede do host; o Docker tinha dado 192.168.48.0/20.
+networks:
+  default:
+    name: midia-arr
+    driver_opts:
+      com.docker.network.bridge.name: br-midia-arr
+    ipam:
+      config:
+        - subnet: 172.16.10.0/24
+  # Redes internas (sem internet) de duas pontas, criadas fora do compose:
+  # só Prowlarr <-> Radarr e só Bazarr <-> Jellyfin.
+  elo-prowlarr-radarr:
+    external: true
+  elo-bazarr-jellyfin:
+    external: true
