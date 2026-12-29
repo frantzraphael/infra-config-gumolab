@@ -23,7 +23,12 @@ for ip in $SRV; do
 done
 
 # Portas publicadas pelo Docker passam por fora do ufw: regra na DOCKER-USER.
-if iptables -S DOCKER-USER >/dev/null 2>&1 && ! grep -qF "$MARK" "$AFTER"; then
+# No gumolab02 a DOCKER-USER já salta para GUMO-LAB-INGRESS (gumo-lab-docker-ingress.service),
+# que barra toda entrada da LAN nos contêineres. Declarar a cadeia aqui apagaria esse salto no
+# próximo ufw reload; então só mexe na DOCKER-USER onde essa proteção não existe.
+if iptables -S GUMO-LAB-INGRESS >/dev/null 2>&1; then
+  echo "GUMO-LAB-INGRESS presente: DOCKER-USER fica com a proteção da Gumo."
+elif iptables -S DOCKER-USER >/dev/null 2>&1 && ! grep -qF "$MARK" "$AFTER"; then
   cp -p "$AFTER" "$AFTER.bak-20261229"
   if grep -q '^:DOCKER-USER' "$AFTER"; then
     # Já existe um bloco DOCKER-USER: entra logo depois da declaração da cadeia.
