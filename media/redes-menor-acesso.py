@@ -138,7 +138,8 @@ def ufw():
 MARK_SAIDA = "# redes de mídia: só saem para a própria rede, as elo e a internet (redes-menor-acesso.py)"
 SAIDA = [MARK_SAIDA,
          "-A DOCKER-USER -i br-elo-prow-rad -o br-elo-prow-rad -j RETURN",
-         "-A DOCKER-USER -i br-elo-baz-jel -o br-elo-baz-jel -j RETURN",
+         "-A DOCKER-USER -s 172.16.15.18 -i br-elo-baz-jel -o br-elo-baz-jel -j RETURN",
+         "-A DOCKER-USER -i br-elo-baz-jel -o br-elo-baz-jel -j DROP",
          f"-A DOCKER-USER -s {MIDIA} -o br+ -j DROP",
          f"-A DOCKER-USER -s {MIDIA} -o docker0 -j DROP"]
 
