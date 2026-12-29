@@ -14,6 +14,9 @@
 #     (/etc/gumo-lab/cloudflared), que tem as versões em uso; o que não existir lá vem do backup
 #   - .env do gumo-chatbot, oh-chat, mariana-sourcing-mcp (+ secrets/), deploy.env,
 #     ~/.config/gumo-chatbot e ~/.cloudflared
+#   - ~/gumo-hub-docs-mcp (compose, .env e o login de leitura do registro da Azure), com o
+#     contêiner gumo-hub-docs-mcp recriado parado e a linha do cron: o coordenador da volta
+#     exige que esse contêiner exista. Saiu do servidor em 29/12/2026.
 # E libera: saída do servidor para o LM Studio (192.168.1.98:1234). No Mac Studio, rode lá
 #   sudo bash instalar-no-mac-studio.sh hub-no-servidor
 #
@@ -26,6 +29,8 @@ KEY="$HOME/.config/age/gumolab-srv-segredos.key"
 BK="$HOME/Backups/gumolab-srv"
 A1="$BK/segredos-gumo-20261229.tar.age"
 A2="$BK/root-secrets-20261229.tar.age"
+A3="$BK/gumo-hub-docs-mcp-20261229.tar.age"
+DOCS_CRON='*/2 * * * * $HOME/gumo-hub-docs-mcp/update.sh 2>&1 | logger -t gumo-hub-docs-mcp'
 SRV=gumolab
 MINI=gumolab02
 H=/home/altair
@@ -40,11 +45,12 @@ estado() {
   ssh -o BatchMode=yes "$SRV" bash -s <<'REMOTE'
 for f in .config/gumo-lab/cutover.agekey gumo-chatbot/.env oh-chat/.env mariana-sourcing-mcp/.env; do [ -e "$HOME/$f" ] && echo "  tem   $f" || echo "  falta $f"; done
     ls /etc/cloudflared/*.json /etc/cloudflared/*.token >/dev/null 2>&1 && echo "  tem   credenciais em /etc/cloudflared" || echo "  falta credenciais em /etc/cloudflared"
+    docker inspect -f "  tem   contêiner gumo-hub-docs-mcp ({{.State.Status}})" gumo-hub-docs-mcp 2>/dev/null || echo "  falta contêiner gumo-hub-docs-mcp"
     cat /run/gumo-hub/role 2>/dev/null | sed "s/^/  papel /"
 REMOTE
   echo "== Mini PC (fonte das credenciais dos túneis)"
   ssh -o BatchMode=yes "$MINI" 'ls /etc/gumo-lab/cloudflared/ 2>&1 | sed "s/^/  /"; cat /run/gumo-hub/role 2>/dev/null | sed "s/^/  papel /"'
-  echo "== backup no MacBook"; ls -la "$A1" "$A2" "$KEY" 2>&1 | sed 's/^/  /'
+  echo "== backup no MacBook"; ls -la "$A1" "$A2" "$A3" "$KEY" 2>&1 | sed 's/^/  /'
 }
 
 if [ "$MODE" = --verificar ]; then estado; echo; echo "Nada foi alterado. Para aplicar: $0 --executar"; exit 0; fi
@@ -57,11 +63,14 @@ if [ "$MODE" = --desfazer ]; then
     rm -rf /home/altair/mariana-sourcing-mcp/secrets
     cd $H && rm -rf ${USER_FILES[*]}
     echo desfeito'"
+  ssh -o BatchMode=yes "$SRV" 'docker rm -f gumo-hub-docs-mcp >/dev/null 2>&1; docker image rm gumosistemaselmo.azurecr.io/gumo-hub-docs:main >/dev/null 2>&1
+    docker network rm gumo-hub-docs_default >/dev/null 2>&1; rm -rf ~/gumo-hub-docs-mcp
+    crontab -l | grep -v "gumo-hub-docs-mcp/update.sh" | crontab -; echo "docs MCP removido de novo"'
   exit 0
 fi
 
 [ "$MODE" = --executar ] || [ "$MODE" = --montar ] || { echo "Uso: $0 --verificar | --montar | --executar | --desfazer"; exit 1; }
-for f in "$KEY" "$A1" "$A2"; do [ -f "$f" ] || { echo "Falta $f"; exit 1; }; done
+for f in "$KEY" "$A1" "$A2" "$A3"; do [ -f "$f" ] || { echo "Falta $f"; exit 1; }; done
 
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; chmod 700 "$W"
 mkdir -p "$W/mini"
@@ -113,6 +122,9 @@ ssh -t "$SRV" "sudo bash -c '
   ufw status | grep -q \"192.168.1.98 1234/tcp\" || ufw insert 1 allow ${LM_RULE[*]} comment \"LM Studio, Hub no servidor\"
   ls -la /etc/cloudflared $H/.config/gumo-lab
   ufw status numbered | head -6'"
+# Docs MCP: pasta de volta como altair, contêiner recriado parado e cron.
+age -d -i "$KEY" "$A3" | ssh -o BatchMode=yes "$SRV" 'tar -C ~ -xpf -'
+ssh -o BatchMode=yes "$SRV" "cd ~/gumo-hub-docs-mcp && export DOCKER_CONFIG=\$PWD/.docker && docker compose pull --quiet && docker compose create && (crontab -l | grep -qF gumo-hub-docs-mcp/update.sh || (crontab -l; echo '$DOCS_CRON') | crontab -)"
 echo; estado
 echo
 echo "Pronto do lado do servidor. Falta, no Mac Studio: sudo bash instalar-no-mac-studio.sh hub-no-servidor"
