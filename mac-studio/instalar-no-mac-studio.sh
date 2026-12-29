@@ -1,7 +1,10 @@
 #!/bin/bash
-# Rode no Mac Studio (192.168.1.98):  sudo bash instalar-no-mac-studio.sh
-# Desfazer:                          sudo bash instalar-no-mac-studio.sh rollback
-# Gerado a partir de setup-pf.sh + pf-mac-studio.anchor (29/12/2026), só IPv4.
+# Rode no Mac Studio (192.168.1.98):
+#   sudo bash instalar-no-mac-studio.sh                   regra normal (1234 só para o Mini PC)
+#   sudo bash instalar-no-mac-studio.sh hub-no-servidor   volta ao MacBook Pro 2011: libera a 1234
+#                                                          também para o servidor (192.168.1.102)
+#   sudo bash instalar-no-mac-studio.sh rollback          tira a regra
+# Gerado por build-instalador.sh a partir de setup-pf.sh + pf-mac-studio.anchor. Só IPv4.
 TMP=$(mktemp -d)
 cat > "$TMP/pf-mac-studio.anchor" <<'ANCHOR'
 # /etc/pf.anchors/gumolab — Mac Studio (192.168.1.98), 29/12/2026
@@ -77,5 +80,14 @@ launchctl bootstrap system "$PLIST"
 
 echo "== regras ativas"; pfctl -a gumolab -sr
 SETUP
-if [ "${1:-}" = rollback ]; then bash "$TMP/setup-pf.sh" rollback; else bash "$TMP/setup-pf.sh" pf-mac-studio.anchor; fi
+case "${1:-}" in
+  rollback) bash "$TMP/setup-pf.sh" rollback ;;
+  hub-no-servidor)
+    # O Hub voltou ao servidor: ele precisa do LM Studio. Entra antes do bloqueio do servidor.
+    sed -i '' 's|^block in quick inet from \$srv$|pass in quick inet proto tcp from 192.168.1.102 to any port 1234 flags any keep state\
+block in quick inet from $srv|' "$TMP/pf-mac-studio.anchor"
+    bash "$TMP/setup-pf.sh" pf-mac-studio.anchor ;;
+  "") bash "$TMP/setup-pf.sh" pf-mac-studio.anchor ;;
+  *) echo "Opção desconhecida: $1"; rm -rf "$TMP"; exit 1 ;;
+esac
 rc=$?; rm -rf "$TMP"; exit $rc
